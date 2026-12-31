@@ -90,93 +90,130 @@ export function mountStage(container) {
     return me;
   }
 
-  function playDraw({ n, animMs = 3300, targets = [] } = {}) {
-    const T = Math.max(600, Number(animMs) || 3300);
+  /* Taş torbadan çıkar ve herkes yerleştirene kadar torbanın üstünde bekler. */
+  let held = null; let dropCb = null;
+  const calm = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const pose = (x, y, s = 1, rot = 0) => `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${rot}deg) scale(${s})`;
+  function spot() {
+    const b = root.getBoundingClientRect();
+    const size = Math.round(Math.min(132, Math.max(84, b.height * 0.45)));
+    return { size, cx: b.left + b.width / 2, my: b.top + b.height * 0.3, x: b.left + b.width / 2, y: Math.min(innerHeight - size * 0.6, Math.max(size / 2 + 6, b.top + b.height * 0.24)) };
+  }
+  function settle() {
+    if (!held || held.drag) return;
+    const p = spot();
+    held.x = p.x; held.y = p.y;
+    held.ball.style.transform = pose(p.x, p.y);
+    held.rays.style.transform = pose(p.x, p.y);
+  }
+  addEventListener('resize', settle);
+  addEventListener('scroll', settle, { passive: true });
+
+  function holdBall(n, d = 0) {
+    clearBall(true);
+    const p = spot();
+    const rays = document.createElement('div');
+    rays.className = 'fx-rays stage-rays-hold';
+    rays.style.width = rays.style.height = `${p.size * 2.2}px`;
+    const ball = makeBall(n, p.size);
+    ball.classList.add('fx-ball-main', 'stage-held');
+    flyLayer().append(rays, ball);
+    held = { n, ball, rays, size: p.size, x: p.x, y: p.y, drag: null };
+    settle();
+    if (d) {
+      const k = (x, y, s, rot, offset, easing = 'ease-out') => ({ transform: pose(x, y, s, rot), offset, easing });
+      try {
+        ball.animate([k(p.cx, p.my, 0.3, -50, 0, 'cubic-bezier(.2,.8,.4,1)'), k(p.cx + p.size * 0.3, Math.max(p.size * 0.45, p.y - p.size * 0.42), 1.05, 16, 0.4, 'ease-in-out'), k(p.cx, p.y + p.size * 0.05, 1.18, -5, 0.72), k(p.x, p.y, 1, 0, 1)], { duration: d });
+        rays.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: d });
+      } catch { /* animasyonsuz da olur */ }
+    }
+    ball.addEventListener('pointerdown', (e) => {
+      if (!held || held.ball !== ball) return;
+      e.preventDefault();
+      held.drag = { id: e.pointerId };
+      try { ball.setPointerCapture(e.pointerId); } catch { /* olsun */ }
+      ball.classList.add('stage-dragging');
+    });
+    ball.addEventListener('pointermove', (e) => {
+      if (held?.drag?.id !== e.pointerId) return;
+      ball.style.transform = pose(e.clientX, e.clientY - (e.pointerType === 'touch' ? 30 : 0), 0.62);
+    });
+    const end = (e) => {
+      if (held?.drag?.id !== e.pointerId) return;
+      held.drag = null;
+      ball.classList.remove('stage-dragging');
+      ball.style.pointerEvents = 'none';
+      const under = document.elementFromPoint(e.clientX, e.clientY - (e.pointerType === 'touch' ? 30 : 0));
+      ball.style.pointerEvents = '';
+      settle();
+      if (e.type === 'pointerup') dropCb?.(under);
+    };
+    ball.addEventListener('pointerup', end);
+    ball.addEventListener('pointercancel', end);
+  }
+
+  function clearBall(now = false) {
+    if (!held) return;
+    const { ball, rays, x, y } = held;
+    held = null;
+    rays.remove();
+    ball.style.pointerEvents = 'none';
+    if (now || document.hidden) { ball.remove(); return; }
+    try { ball.animate([{ transform: pose(x, y), opacity: 1 }, { transform: pose(x, y + 90, 0.2, 180), opacity: 0 }], { duration: 320, easing: 'ease-in', fill: 'both' }); } catch { /* boş ver */ }
+    setTimeout(() => ball.remove(), 330);
+  }
+
+  /** Bekleyen taşın bir kopyası oyuncunun koyduğu kutuya uçar. */
+  function flyTo(el, color, n) {
+    return new Promise((done) => {
+      const q = el?.isConnected ? el.getBoundingClientRect() : null;
+      if (!q || !q.width || document.hidden) return done();
+      const p = held ?? spot();
+      const e = Math.min(q.width, q.height);
+      const pad = Math.max(10, Math.min(e / 2, 24));
+      const g = { x: Math.min(innerWidth - pad, Math.max(pad, q.left + q.width / 2)), y: Math.min(innerHeight - pad, Math.max(pad, q.top + q.height / 2)) };
+      const c = makeBall(n, p.size);
+      c.style.setProperty('--ring', color?.main || '#f7c04a');
+      c.classList.add('fx-ball-fly');
+      flyLayer().appendChild(c);
+      const from = { x: p.x, y: p.y };
+      const dur = calm() ? 260 : 520;
+      try { c.animate(arcFrames(from, g, { lift: 30 + Math.hypot(g.x - from.x, g.y - from.y) * 0.16, s0: 0.8, s1: e / p.size, spin: g.x < from.x ? -360 : 360, hump: 0.25 }), { duration: dur, fill: 'both' }); } catch { /* boş ver */ }
+      setTimeout(() => {
+        c.remove();
+        sound.play('land');
+        burst(g.x, g.y, { colors: [color?.main || '#f7c04a', color?.light || '#fff3c4', '#f7c04a', '#ffffff'], count: 14, speed: 150 + e * 1.5, size: 6, life: 0.6 });
+        done();
+      }, dur);
+    });
+  }
+
+  function playDraw({ n, animMs = 2400 } = {}) {
+    const T = Math.max(600, Number(animMs) || 2400);
+    clearBall(true);
     const r = begin(T);
     try {
-      const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0.4 : 1;
-      const tPop = 0.45 * T; const tFly = 0.7 * T;
-      // -- torba: yüksel, büyü, sallan, fırlat, geri in
+      const k0 = calm() ? 0.4 : 1;
       const S = (y, sx, sy, rot, offset, easing = 'ease-in-out') => ({ transform: `translateY(${y}%) rotate(${rot}deg) scale(${sx},${sy})`, offset, easing });
-      const fr = [S(0, 1, 1, 0, 0), S(5, 1.08, 0.9, 0, 0.05, 'cubic-bezier(.3,1.4,.5,1)'), S(-35, 1.14, 1.18, 0, 0.2)];
-      const shakes = 8;
-      for (let i = 0; i < shakes; i++) {
-        const k = i / (shakes - 1); const a = (4 + 6 * k) * (i % 2 ? 1 : -1) * calm;
-        fr.push(S(-35 + (i % 2 ? 2 : -2), 1.15 + 0.05 * k, 1.15 + 0.03 * k, a, 0.22 + 0.185 * k));
+      const fr = [S(0, 1, 1, 0, 0), S(5, 1.08, 0.9, 0, 0.06, 'cubic-bezier(.3,1.4,.5,1)'), S(-35, 1.14, 1.18, 0, 0.22)];
+      for (let i = 0; i < 8; i++) {
+        const k = i / 7; const a = (4 + 6 * k) * (i % 2 ? 1 : -1) * k0;
+        fr.push(S(-35 + (i % 2 ? 2 : -2), 1.15 + 0.05 * k, 1.15 + 0.03 * k, a, 0.25 + 0.25 * k));
       }
-      fr.push(S(-24, 1.32, 0.98, 0, 0.435, 'ease-out'), S(-28, 1.04, 1.32, 0, 0.465), S(-3, 1.12, 1.02, 0, 0.54), S(-7, 1.06, 1.08, 0, 0.6), S(-4, 1.08, 1.06, 0, 0.7), S(-5, 1.06, 1.06, 0, 0.8), S(3, 1.03, 0.96, 0, 0.94), S(0, 1, 1, 0, 1));
+      fr.push(S(-24, 1.32, 0.98, 0, 0.54, 'ease-out'), S(-28, 1.04, 1.32, 0, 0.58), S(3, 1.12, 0.96, 0, 0.72), S(-3, 1.02, 1.04, 0, 0.85), S(0, 1, 1, 0, 1));
       r.anim(sack, fr, { duration: T });
-      r.anim(lid, [{ transform: 'scale(.92,.62)', offset: 0 }, { transform: 'scale(.92,.62)', offset: 0.41 }, { transform: 'scale(1.08,1.25)', offset: 0.46 }, { transform: 'scale(1,1)', offset: 0.75 }, { transform: 'scale(.92,.62)', offset: 1 }], { duration: T });
+      r.anim(lid, [{ transform: 'scale(.92,.62)', offset: 0 }, { transform: 'scale(.92,.62)', offset: 0.5 }, { transform: 'scale(1.08,1.25)', offset: 0.57 }, { transform: 'scale(.92,.62)', offset: 1 }], { duration: T });
       r.at(0.1 * T, () => face('squeeze'));
-      r.at(0.2 * T, () => sound.play('drum', 0.24 * T));
-
-      let ball; let rays; let size; let hold; let landed = [];
-      // -- taş fırlar ve herkes okur
-      r.at(tPop, () => {
-        const b = root.getBoundingClientRect();
-        size = Math.round(Math.min(132, Math.max(88, b.height * 0.43)));
-        const cx = b.left + b.width / 2;
-        const my = b.top + b.height * 0.3;
-        hold = { x: cx, y: Math.min(innerHeight - size * 0.6, Math.max(size / 2 + 8, b.top + b.height * 0.2)) };
+      r.at(0.22 * T, () => sound.play('drum', 0.3 * T));
+      r.at(0.55 * T, () => {
+        const p = spot();
         face('wow');
         sound.play('pop');
-        burst(cx, my, { count: 26, speed: 380, size: 10, colors: ['#f7c04a', '#fff3c4', '#ffffff', '#ff8fb1'], life: 0.8 });
-        const at = (x, y, s, rot, o, offset, easing = 'ease-out') => ({ transform: `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${rot}deg) scale(${s})`, opacity: o, offset, easing });
-        const d = tFly - tPop;
-        rays = document.createElement('div');
-        rays.className = 'fx-rays';
-        rays.style.width = rays.style.height = `${size * 2.3}px`;
-        r.node(rays);
-        r.anim(rays, [at(hold.x, hold.y, 0.2, 0, 0, 0), at(hold.x, hold.y, 0.2, 0, 0, 0.18), at(hold.x, hold.y, 1, 25, 1, 0.45, 'linear'), at(hold.x, hold.y, 1.05, 60, 1, 1, 'linear')], { duration: d, fill: 'both' });
-        ball = r.node(makeBall(n, size));
-        ball.classList.add('fx-ball-main');
-        r.anim(ball, [
-          at(cx, my, 0.3, -50, 1, 0, 'cubic-bezier(.2,.8,.4,1)'),
-          at(cx + size * 0.3, Math.max(size * 0.45, hold.y - size * 0.42), 1.02, 16, 1, 0.2, 'ease-in-out'),
-          at(cx, hold.y + size * 0.05, 1.14, -5, 1, 0.4), at(cx, hold.y, 1, 0, 1, 0.52, 'ease-in-out'),
-          at(cx, hold.y - 3, 1.03, 0, 1, 0.78, 'ease-in-out'), at(cx, hold.y, 1, 0, 1, 1),
-        ], { duration: d, fill: 'both' });
-      });
-      // -- kartlara uçuş
-      r.at(tFly, () => {
-        const dur = T - tFly - 15;
-        if (rays) r.anim(rays, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'both' });
-        const goals = [];
-        for (const t of targets || []) {
-          const q = t?.el?.isConnected ? t.el.getBoundingClientRect() : null;
-          if (!q || !q.width || !q.height) continue;
-          const e = Math.min(q.width, q.height);
-          const pad = Math.max(10, Math.min(e / 2, 24));
-          const x = q.left + q.width / 2; const y = q.top + q.height / 2;
-          goals.push({ x: Math.min(innerWidth - pad, Math.max(pad, x)), y: Math.min(innerHeight - pad, Math.max(pad, y)), e, color: t.color });
-        }
-        if (goals.length) {
-          face('happy');
-          landed = goals;
-          goals.forEach((g, i) => {
-            const c = r.node(makeBall(n, size));
-            c.style.setProperty('--ring', g.color?.main || '#f7c04a');
-            c.classList.add('fx-ball-fly');
-            const dist = Math.hypot(g.x - hold.x, g.y - hold.y);
-            r.anim(c, arcFrames(hold, g, { lift: 30 + dist * 0.16, s0: 1, s1: g.e / size, spin: g.x < hold.x || (g.x === hold.x && i % 2) ? -360 : 360, hump: 0.25 }), { duration: dur, fill: 'both' });
-          });
-          ball.style.visibility = 'hidden';
-        } else {
-          face('sad');
-          sound.play('miss');
-          const m = (dx, dy, s, rot, o, offset, easing) => ({ transform: `translate(${hold.x + dx * size}px,${hold.y + dy * size}px) translate(-50%,-50%) rotate(${rot}deg) scale(${s})`, opacity: o, offset, easing });
-          r.anim(ball, [m(0, 0, 1, 0, 1, 0, 'ease-in'), m(0.55, 0.35, 0.92, 90, 1, 0.3, 'ease-out'), m(1, 0.1, 0.8, 190, 1, 0.52, 'ease-in'), m(1.45, 0.75, 0.62, 300, 1, 0.8, 'ease-out'), m(1.55, 0.7, 0.9, 320, 0, 1, 'linear')], { duration: dur, fill: 'both' });
-          r.at(dur * 0.8, () => burst(hold.x + 1.45 * size, hold.y + 0.75 * size, { colors: ['#ffffff', '#e6eeff', '#ffeec9'], kinds: ['dot'], count: 14, speed: 130, size: 11, grav: -40, life: 0.6 }));
-        }
-      });
-      r.promise.then(() => {
-        if (!landed.length || !r.natural) return;
-        sound.play('land');
-        const each = landed.length > 6 ? 9 : 14;
-        for (const g of landed) burst(g.x, g.y, { colors: [g.color?.main || '#f7c04a', g.color?.light || '#fff3c4', '#f7c04a', '#ffffff'], count: each, speed: 150 + g.e * 1.5, size: 6, life: 0.6 });
+        burst(p.cx, p.my, { count: 26, speed: 380, size: 10, colors: ['#f7c04a', '#fff3c4', '#ffffff', '#ff8fb1'], life: 0.8 });
+        holdBall(n, 0.43 * T);
       });
     } catch (e) { console.warn('stage', e); }
-    return r.promise;
+    return r.promise.then(() => { if (r.natural && held?.n !== n) holdBall(n); });
   }
 
   function countdown(ms = 3000) {
@@ -206,6 +243,11 @@ export function mountStage(container) {
 
   return {
     playDraw,
+    holdBall,
+    clearBall,
+    flyTo,
+    onDrop(fn) { dropCb = fn; },
+    mood(f) { if (!run) face(f); },
     countdown,
     setIdle(text) {
       say.textContent = text || '';
@@ -218,6 +260,7 @@ export function mountStage(container) {
     },
     reset() {
       run?.finish();
+      clearBall(true);
       face('idle');
       this.setIdle('');
       this.setCount(0);

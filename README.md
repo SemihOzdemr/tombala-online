@@ -30,6 +30,7 @@ Testler: `npm test`
 
 ## Kurallar
 
-- Kağıt 3 satır × 9 sütun, her satırda 5 sayı. Çıkan taş kağıtlara kendiliğinden yerleşir.
-- 1. Çinko 1 puan, 2. Çinko 2 puan, Tombala 5 puan. Aynı taşla birden çok kişi kazanabilir.
+- Torba sırayla dolaşır: sırası gelen "Taş çek!" der ya da torbaya dokunur.
+- Çıkan taş kimde varsa kendi kağıdına kendisi koyar (sayıya dokunarak ya da taşı sürükleyerek). Sıradaki taş, herkes koyana ya da süre dolana kadar bekler. Kaçırılan taş sonradan da konabilir.
+- Satırını dolduran "Çinko!", kağıdını dolduran "Tombala!" düğmesine basar; ödülü ilk basan alır. 1. Çinko 1, 2. Çinko 2, Tombala 5 puan.
 - Oyun başladıktan sonra gelen izler, sonraki elde oynar. En fazla 12 oyuncu.

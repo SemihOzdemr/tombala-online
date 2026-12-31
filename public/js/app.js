@@ -1,6 +1,6 @@
 import { COLORS, AVATARS, REACTIONS } from './palette.js';
 import { Net } from './net.js';
-import { saying, fortunesFor, penaltyFor, pickOne } from './sayings.js';
+import { fortunesFor, penaltyFor, pickOne } from './sayings.js';
 import { mountStage } from './stage.js';
 import { startSnow, confetti, fireworks, throwSnowball, floatEmoji, mountScene } from './fx.js';
 import { sound } from './sound.js';
@@ -36,6 +36,7 @@ let roundKey = null;
 let fresh = true;          // (yeniden) bağlandıktan sonraki ilk durum
 let countdownFor = null;
 let finishedFor = null;
+const landing = new Set();  // havada uçan taşlar: "oyuncu:sayı"
 let hintDone = store.get('hint') === '1';
 const cards = new Map();   // id -> kağıt DOM'u
 
@@ -71,6 +72,9 @@ const net = new Net({
         break;
       case 'state': onState(m.state); break;
       case 'draw': onDraw(m); break;
+      case 'mark': onMark(m); break;
+      case 'win': onWin(m); break;
+      case 'oops': onOops(m); break;
       case 'react': {
         const c = cards.get(m.from);
         if (c) floatEmoji(c.el, m.emoji);
@@ -168,9 +172,10 @@ function goHome(msg) {
 function resetRound() {
   epoch++;
   shown = []; shownSet = new Set(); queue = []; current = null; pumping = false;
-  setCaption(null);
+  landing.clear();
   $('banner').hidden = true;
   stage.reset?.();
+  setTurnClock(null);
 }
 
 function onState(s) {
@@ -190,6 +195,8 @@ function onState(s) {
     // Yeni bağlandık: çıkmış her şeyi olduğu gibi göster, animasyon oynatma.
     epoch++; queue = []; current = null; pumping = false;
     shown = [...s.drawn]; shownSet = new Set(shown);
+    landing.clear();
+    if (s.turn?.step === 'place') stage.holdBall(s.turn.n); else stage.clearBall(true);
   } else if (s.drawn.some((n) => !known(n))) {
     // draw mesajı hiç gelmemiş sayılar olabilir; kısa süre bekleyip onları da işle.
     const ep = epoch;
@@ -210,8 +217,9 @@ function onState(s) {
     countdownFor = key;
     stage.countdown(s.countdownMs ?? 5000);
   }
-  if (s.phase === 'playing' && prev?.phase !== 'playing' && !shown.length) stage.setIdle('Torba sallanıyor…');
-  if (s.phase === 'playing' && prev && !!s.paused !== !!prev.paused) stage.setIdle(s.paused ? 'Kısa bir çay molası…' : 'Devam ediyoruz!');
+  if (s.turn?.step !== 'place' && !current) stage.clearBall();
+  setTurnClock(s.turn);
+  if (s.phase === 'playing' && prev && !!s.paused !== !!prev.paused) stage.setIdle(s.paused ? 'Mola' : '');
   keepAwake(true);
   maybeFinish();
 }
@@ -234,42 +242,133 @@ async function pump() {
   while (queue.length) {
     const d = queue.shift();
     current = d;
+    if (!S.drawn.includes(d.n)) S.drawn.push(d.n);
+    S.turn = d.turn;
+    render();
     // Sekme arka plandaysa ya da taşlar biriktiyse animasyonsuz yetiş.
     const quick = document.hidden || queue.length > 0 || performance.now() - d.at > 2500;
-    if (!quick) {
-      setCaption(null);
-      const targets = [];
-      for (const h of d.hits || []) {
-        const p = S?.players.find((x) => x.id === h.id);
-        const cell = cards.get(h.id)?.cells?.[h.row]?.[h.col];
-        if (p && cell) targets.push({ el: cell, color: COLORS[p.color] });
-      }
-      const talk = setTimeout(() => {
+    if (quick) stage.holdBall(d.n);
+    else {
+      // Sayı torbadan çıkar çıkmaz herkes kağıdına koyabilir.
+      const seen = setTimeout(() => {
         if (ep !== epoch) return;
-        setCaption(d.n, saying(d.n));
-        sound.say(`${d.n}! ${saying(d.n)}`);
-      }, d.animMs * 0.45);
-      try {
-        await Promise.race([stage.playDraw({ n: d.n, animMs: d.animMs, targets }), sleep(d.animMs + 1200)]);
-      } catch (err) { console.error(err); }
-      if (ep !== epoch) { clearTimeout(talk); return; }
+        addShown(d.n);
+        setTurnClock(S.turn, performance.now() - d.at);
+        render();
+      }, d.animMs * 0.66);
+      try { await Promise.race([stage.playDraw({ n: d.n, animMs: d.animMs }), sleep(d.animMs + 1200)]); }
+      catch (err) { console.error(err); }
+      if (ep !== epoch) { clearTimeout(seen); return; }
     }
     current = null;
     addShown(d.n);
-    render(quick ? null : d.n);
-    if (d.wins?.length) reveal(d.wins);
+    if (S.turn?.step !== 'place' || S.turn.n !== d.n) stage.clearBall();
+    render();
   }
   pumping = false;
   maybeFinish();
 }
 
-function setCaption(n, text) {
-  const c = $('caption');
-  c.replaceChildren();
-  c.classList.toggle('on', n != null);
-  if (n == null) return;
-  c.append(el('b', 'cap-n', n), el('span', '', text));
+/* ---------- taşı yerleştirme ---------- */
+let lockedUntil = 0;
+function tryPlace(cell) {
+  const c = cards.get(me);
+  const my = S?.players.find((p) => p.id === me);
+  if (!cell || !c?.cells || !my || my.spectator || S.phase !== 'playing') return;
+  let n = 0;
+  c.cells.forEach((row, r) => row.forEach((x, i) => { if (x === cell) n = my.card[r][i]; }));
+  if (my.marks.includes(n) || performance.now() < lockedUntil) return;
+  if (!n || !shownSet.has(n)) {
+    if (!shown.length || current) return;      // daha taş görünmedi, ceza yok
+    lockedUntil = performance.now() + 1200;    // rastgele basmaya karşı kısa bekleme
+    cell.classList.remove('nope'); void cell.offsetWidth; cell.classList.add('nope');
+    if (!n) { sound.play('miss'); return; }
+  }
+  net.send({ t: 'place', n });
 }
+stage.onDrop((under) => tryPlace(under?.closest?.('.is-mine .cell')));
+
+async function onMark(m) {
+  const p = S?.players.find((x) => x.id === m.id);
+  if (!p || p.marks.includes(m.n)) return;
+  p.marks.push(m.n);
+  if (S.turn && m.turn) { S.turn = m.turn; }
+  addShown(m.n);
+  const ep = epoch, key = `${m.id}:${m.n}`;
+  landing.add(key);
+  render();
+  const c = cards.get(m.id);
+  let cell = null;
+  p.card.forEach((row, r) => row.forEach((n, i) => { if (n === m.n) cell = c?.cells?.[r]?.[i]; }));
+  await stage.flyTo(cell, COLORS[p.color], m.n);
+  if (ep !== epoch) return;
+  landing.delete(key);
+  if (m.first && c) floatEmoji(c.el, '⚡');
+  if (m.turn?.waiting === 0) stage.mood('happy');
+  render(m.n);
+}
+
+function onWin(m) {
+  if (!S) return;
+  S.prizes = m.prizes;
+  const p = S.players.find((x) => x.id === m.wins[0].id);
+  if (p) p.score = m.score;
+  S.turn = m.turn;
+  setTurnClock(m.turn);
+  render();
+  reveal(m.wins);
+}
+
+function onOops(m) {
+  const p = S?.players.find((x) => x.id === m.id), c = cards.get(m.id);
+  if (!p || !c) return;
+  sound.play('miss');
+  floatEmoji(c.el, '🙈');
+  c.el.classList.remove('hit'); void c.el.offsetWidth; c.el.classList.add('hit');
+  const who = m.id === me ? null : p.name;
+  toast(m.why === 'claim' ? (who ? `${who} boşuna bağırdı!` : 'Daha olmadı, satırın dolunca bas!') : (who ? `${who} yanlış yere koydu!` : 'O sayı çıkmadı!'), { id: 'oops' });
+}
+
+/* ---------- sıra ve süre ---------- */
+let clockAnim = null, clockTicks = [], clockKey = '';
+function setTurnClock(t, lateMs = 0) {
+  clockAnim?.cancel(); clockAnim = null;
+  clockTicks.forEach(clearTimeout); clockTicks = [];
+  const bar = $('turn-bar');
+  bar.hidden = !t || t.step === 'end' && !t.leftMs;
+  if (bar.hidden) return;
+  const left = Math.max(0, t.leftMs - lateMs), from = Math.min(1, left / t.total);
+  if (S?.paused) { bar.firstElementChild.style.transform = `scaleX(${from})`; return; }
+  clockAnim = bar.firstElementChild.animate([{ transform: `scaleX(${from})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, left), fill: 'both' });
+  for (const s of [3, 2, 1]) if (left > s * 1000 + 200) clockTicks.push(setTimeout(() => sound.play('tick'), left - s * 1000));
+}
+
+function paintTurn(my) {
+  const t = S.turn, playing = S.phase === 'playing' && my && !my.spectator;
+  const mine = t?.step === 'draw' && t.by === me && !S.paused;
+  const name = S.players.find((p) => p.id === t?.by)?.name || '';
+  let text = '';
+  if (S.phase === 'countdown') text = 'Oyun başlıyor!';
+  else if (S.paused) text = 'Masa sahibi oyunu durdurdu.';
+  else if (!t) text = '';
+  else if (t.step === 'end') text = 'Torba bitti! Kağıdın dolduysa Tombala de!';
+  else if (t.step === 'draw') text = mine ? 'Sıra sende!' : `${name} taş çekiyor…`;
+  else if (!shownSet.has(t.n)) text = `${name} çekti, geliyor…`;
+  else if (!t.holders) text = `${t.n} kimsede yok!`;
+  else if (!t.waiting) text = 'Herkes yerleştirdi!';
+  else if (my?.marks.includes(t.n)) text = `Koydun! ${t.waiting} kişi daha arıyor…`;
+  else text = `${t.n} kimde varsa kağıdına koysun! ${t.waiting} kişi bekleniyor`;
+  if ($('turn-text').textContent !== text) $('turn-text').textContent = text;
+  $('btn-pull').hidden = !mine;
+  $('stage').classList.toggle('can-pull', mine);
+  const next = PRIZES.find(([k]) => !(S.prizes?.[k] || []).length);
+  $('btn-claim').hidden = !playing || !next;
+  if (next) $('btn-claim').textContent = next[1].replace(/!?$/, '!');
+  const k = `${t?.step}:${t?.by}:${S.drawn.length}`;
+  if (mine && k !== clockKey) sound.play('ready');
+  clockKey = k;
+}
+const pull = () => { if (S?.turn?.step === 'draw' && S.turn.by === me && !S.paused) { sound.play('click'); net.send({ t: 'pull' }); } };
 
 /* ---------- ödüller ---------- */
 let bannerChain = Promise.resolve();
@@ -283,8 +382,6 @@ function reveal(wins) {
       if (ep !== epoch) return;
       const big = kind === 'tombala';
       sound.play(big ? 'tombala' : 'cinko');
-      const names = ps.map((p) => p.name).join(' ve ');
-      sound.say(big ? `Tombala! ${names}!` : `${kind === 'cinko1' ? 'Birinci' : 'İkinci'} çinko! ${names}!`);
       for (const p of ps) {
         const col = COLORS[p.color], card = cards.get(p.id)?.el;
         const r = card?.getBoundingClientRect();
@@ -418,6 +515,7 @@ function getCard(p) {
   foot.append(status, tags);
   root.append(head, grid, foot);
   root.addEventListener('click', () => snow(p.id));
+  grid.addEventListener('click', (e) => { if (p.id === me) tryPlace(e.target.closest('.cell')); });
   c = { el: root, av, name, host, status, kick, throwBtn, grid, tags, cells: null, rows: null, key: null, tagKey: '' };
   cards.set(p.id, c);
   return c;
@@ -476,7 +574,7 @@ function updateCard(p, popN) {
       row.forEach((n, ci) => {
         if (!n) return;
         const cell = c.cells[ri][ci];
-        const on = playing && shownSet.has(n);
+        const on = playing && p.marks.includes(n) && !landing.has(`${p.id}:${n}`);
         const chip = cell.querySelector('.chip');
         if (on && !chip) {
           cell.append(el('span', 'chip' + (popN === n ? ' pop' : ''), n));
@@ -493,17 +591,19 @@ function updateCard(p, popN) {
   c.el.classList.toggle('last-one', S.phase === 'playing' && !!c.cells && left === 1);
   c.el.classList.toggle('full', playing && !!c.cells && left === 0);
 
+  const late = mine && S.phase === 'playing' && c.cells && p.card.flat().some((n) => n && shownSet.has(n) && !p.marks.includes(n) && n !== S.turn?.n);
   let st, cls;
   if (!p.connected) { st = 'Bağlantı koptu'; cls = 'off'; }
   else if (!playing) { st = p.ready ? 'Hazır!' : 'Hazırlanıyor'; cls = p.ready ? 'ok' : 'wait'; }
   else if (!c.cells) { st = 'İzliyor'; cls = 'wait'; }
-  else if (left === 0) { st = 'Tombala!'; cls = 'gold'; }
+  else if (late) { st = 'Kaçırdığın taş var!'; cls = 'gold hot'; }
+  else if (left === 0) { st = 'Kağıt doldu!'; cls = 'gold'; }
   else if (left === 1) { st = 'Son 1!'; cls = 'gold hot'; }
   else { st = `${left} taş kaldı`; cls = 'plain'; }
   if (c.status.textContent !== st) c.status.textContent = st;
   c.status.className = 'card-status ' + cls;
 
-  const got = playing ? PRIZES.slice(0, 2).filter(([k]) => (S.prizes?.[k] || []).some((w) => w.id === p.id && w.at < shown.length)) : [];
+  const got = playing ? PRIZES.slice(0, 2).filter(([k]) => (S.prizes?.[k] || []).some((w) => w.id === p.id)) : [];
   const tk = got.map((g) => g[0]).join();
   if (tk !== c.tagKey) {
     c.tagKey = tk;
@@ -547,7 +647,8 @@ function render(popN = null) {
   $('bar-code').hidden = S.code === COMMON;
 
   if (lobby) renderLobby(my, isHost);
-  else renderPlay(my, isHost);
+  else { renderPlay(my, isHost); paintTurn(my); }
+  if (lobby || S.phase === 'finished') $('btn-claim').hidden = true;
   $('hint').hidden = hintDone || lobby || !others.length;
   if (!hintDone) $('hint').textContent = 'İpucu: Arkadaşının kağıdına dokun, kartopu at!';
 }
@@ -653,6 +754,9 @@ if (navigator.share) {
 $('btn-ready').onclick = () => { const my = S?.players.find((p) => p.id === me); sound.play('click'); net.send({ t: 'ready', ready: !my?.ready }); };
 $('btn-reroll').onclick = () => { sound.play('click'); net.send({ t: 'reroll' }); };
 $('btn-start').onclick = () => { sound.play('click'); net.send({ t: 'start' }); };
+$('btn-pull').onclick = (e) => { e.stopPropagation(); pull(); };
+$('stage').onclick = pull;
+$('btn-claim').onclick = () => net.send({ t: 'claim' });
 $('btn-again').onclick = () => { sound.play('click'); net.send({ t: 'again' }); };
 $('btn-pause').onclick = () => { sound.play('click'); net.send({ t: 'pause', paused: !S.paused }); };
 $('btn-speed').onclick = () => {
@@ -753,7 +857,6 @@ function celebrate(year) {
   m.replaceChildren(box);
   m.hidden = false;
   sound.play('tombala');
-  sound.say(`Mutlu yıllar! Hoş geldin ${year}!`);
   fireworks(15000);
   close.focus({ preventScroll: true });
 }

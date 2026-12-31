@@ -28,7 +28,19 @@ test('kağıt kuralları', () => {
   }
 });
 
-test('herkes hazır olunca başlar, tombalaya kadar gider', () => {
+/** Sıradaki adımı oynatır: çeken çeker, taşı olan koyar, satırı dolan bağırır. */
+function playRound(room, { claim = true } = {}) {
+  room.pull(room.turn.by);
+  const n = room.drawn.at(-1);
+  for (const id of [...room.turn.waiting]) room.place(id, n);
+  if (claim) for (const p of room.active) {
+    const rows = completedRows(p.card, new Set(p.marks));
+    const next = !room.prizes.cinko1.length ? 1 : !room.prizes.cinko2.length ? 2 : 3;
+    if (rows >= next) room.claim(p.id);
+  }
+}
+
+test('çekme, yerleştirme ve bağırma ile tombalaya kadar gider', () => {
   const { room, sent, timers, tick } = makeRoom();
   const ps = ['Ayşe', 'Ali', 'Ece', 'Can'].map((name) => room.addPlayer({ name, avatar: '🎅' }));
   assert.equal(new Set(ps.map((p) => p.color)).size, 4);
@@ -36,20 +48,38 @@ test('herkes hazır olunca başlar, tombalaya kadar gider', () => {
   assert.equal(room.phase, 'lobby');
   room.setReady(ps[3].id, true);
   assert.equal(room.phase, 'countdown');
-  for (let i = 0; i < 200 && room.phase !== 'finished'; i++) tick();
+  tick();
+  const turns = [];
+  for (let i = 0; i < 90 && !room.over; i++) { turns.push(room.turn.by); playRound(room); assert.equal(timers.length, 1); tick(); }
+  assert.deepEqual(turns.slice(0, 5), [...ps, ps[0]].map((p) => p.id));
   assert.equal(room.phase, 'finished');
   assert.equal(timers.length, 0);
-  const draws = sent.filter((m) => m.t === 'draw');
-  assert.equal(new Set(draws.map((d) => d.n)).size, draws.length);
-  for (const d of draws) for (const h of d.hits) assert.equal(room.player(h.id).card[h.row][h.col], d.n);
   const { cinko1, cinko2, tombala } = room.prizes;
-  assert.ok(cinko1.length && cinko2.length && tombala.length);
-  assert.ok(cinko1[0].at <= cinko2[0].at && cinko2[0].at <= tombala[0].at);
-  for (const w of tombala) assert.equal(completedRows(room.player(w.id).card, new Set(room.drawn)), 3);
+  assert.ok(cinko1.length === 1 && cinko2.length === 1 && tombala.length === 1);
+  assert.equal(completedRows(room.player(tombala[0].id).card, new Set(room.drawn)), 3);
+  assert.equal(room.players.reduce((s, p) => s + p.score, 0), 8);
   assert.ok(!JSON.stringify(room.state()).includes(ps[0].token));
   room.again();
-  assert.equal(room.phase, 'lobby');
-  assert.ok(room.players.every((p) => !p.ready && !p.spectator));
+  assert.ok(room.phase === 'lobby' && room.players.every((p) => !p.ready && !p.spectator && !p.marks.length));
+});
+
+test('taş kendiliğinden yerleşmez, yanlış hamle sayılmaz, bekleme olur', () => {
+  const { room, sent, tick } = makeRoom();
+  const [a, b] = ['A', 'B'].map((name) => room.addPlayer({ name, avatar: '🎅' }));
+  a.card = [[1, 10, 20, 30, 40, 0, 0, 0, 0], [2, 11, 21, 31, 41, 0, 0, 0, 0], [3, 12, 22, 32, 42, 0, 0, 0, 0]];
+  b.card = structuredClone(a.card);
+  room.start(); room.bag = [40, 30, 20, 10, 1]; tick();
+  room.pull(b.id); assert.equal(room.drawn.length, 0, 'sırası gelmeyen çekemez');
+  room.pull(a.id); assert.deepEqual(room.drawn, [1]);
+  assert.deepEqual([a.marks, b.marks], [[], []]);
+  room.place(a.id, 2); assert.equal(sent.at(-1).t, 'oops'); assert.equal(a.marks.length, 0);
+  room.place(a.id, 1); assert.ok(sent.at(-1).first); assert.equal(room.turn.waiting.length, 1);
+  tick(); assert.equal(room.turn.by, b.id, 'süre dolunca sıra geçer');
+  room.place(b.id, 1); assert.deepEqual(b.marks, [1], 'kaçırılan taş sonradan konur');
+  room.claim(a.id); assert.equal(sent.at(-1).why, 'claim');
+  for (const n of [10, 20, 30, 40]) { room.pull(room.turn.by); room.place(a.id, n); room.place(b.id, n); if (n !== 40) tick(); }
+  room.claim(b.id); room.claim(a.id);
+  assert.deepEqual(room.prizes.cinko1.map((w) => w.id), [b.id], 'ilk bağıran alır');
 });
 
 test('duraklatma, geç katılan ve ayrılan', () => {
@@ -59,12 +89,14 @@ test('duraklatma, geç katılan ve ayrılan', () => {
   assert.equal(b.name, 'A 2');
   room.setReady(a.id, true); room.setReady(b.id, true);
   tick(); tick();
-  assert.equal(room.drawn.length, 1);
+  assert.equal(room.drawn.length, 1, 'çekmeyenin yerine süre dolunca çekilir');
   assert.equal(room.addPlayer({ name: 'Geç', avatar: '🎅' }).spectator, true);
   room.setPaused(true);
   assert.equal(timers.length, 0);
   room.setPaused(false); tick();
-  assert.equal(room.drawn.length, 2);
+  assert.equal(room.turn.by, b.id);
+  room.setConnected(b.id, false); tick();
+  assert.equal(room.drawn.length, 2, 'kopan oyuncu oyunu kilitlemez');
   room.setConnected(a.id, false); room.fixHost();
-  assert.equal(room.hostId, b.id);
+  assert.notEqual(room.hostId, a.id);
 });

@@ -134,20 +134,6 @@ const FX = {
   },
 };
 
-let trVoice = null;
-let voicesKnown = false;
-function pickVoice() {
-  try {
-    const v = speechSynthesis.getVoices();
-    voicesKnown = v.length > 0;
-    const tr = v.filter((x) => /^tr\b|^tr[-_]/i.test(x.lang));
-    trVoice = tr.find((x) => /google|natural|online|yelda/i.test(x.name)) || tr[0] || null;
-  } catch { /* yok */ }
-}
-if (globalThis.speechSynthesis) {
-  pickVoice();
-  try { speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch { /* eski Safari */ }
-}
 
 export const sound = {
   get muted() { return muted; },
@@ -155,7 +141,6 @@ export const sound = {
     muted = !muted;
     try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch { /* boş ver */ }
     try { if (master) master.gain.value = muted ? 0 : 0.55; } catch { /* boş ver */ }
-    try { if (muted) globalThis.speechSynthesis?.cancel(); } catch { /* boş ver */ }
     if (!muted) this.unlock();
     return muted;
   },
@@ -178,21 +163,5 @@ export const sound = {
       }
       FX[name](c.currentTime + 0.01, ms);
     } catch { /* ses olmasa da oyun sürer */ }
-  },
-  say(text) {
-    if (muted || !text) return;
-    try {
-      const s = globalThis.speechSynthesis;
-      if (!s || !globalThis.SpeechSynthesisUtterance) return;
-      if (!trVoice) pickVoice();
-      if (!trVoice && voicesKnown) return; // Türkçe ses yoksa tuhaf aksanla okumasın
-      if (s.speaking || s.pending) s.cancel();
-      const u = new SpeechSynthesisUtterance(String(text));
-      u.lang = 'tr-TR';
-      if (trVoice) u.voice = trVoice;
-      u.rate = 1.02;
-      u.pitch = 1.12;
-      s.speak(u);
-    } catch { /* sessiz kal */ }
   },
 };
