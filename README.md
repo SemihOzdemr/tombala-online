@@ -11,6 +11,15 @@ Yılbaşı gecesi için çevrimiçi, çok oyunculu tombala. Linki açan nick'ini
 
 Ortam değişkeni, veritabanı ya da disk gerekmez. Odalar bellekte durur: yeniden deploy süren oyunu siler, bu yüzden oyun sırasında deploy etmeyin ve tek kopya (replica) çalıştırın.
 
+## Cloudflare Workers
+
+`worker.js` aynı oyunu Cloudflare'de çalıştırır (bütün odalar tek bir Durable Object'te).
+
+1. Cloudflare paneli → **Workers & Pages → Create → Import a repository** → bu repo ve dal.
+2. Proje adı `tombala`, deploy komutu `npx wrangler deploy`.
+
+Adres `wrangler.jsonc` içindeki `routes` satırından gelir (`tombala.5rob.net`); alan adı aynı Cloudflare hesabında olmalı.
+
 ## Yerelde
 
 ```bash

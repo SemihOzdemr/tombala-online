@@ -1,4 +1,10 @@
-import { randomInt, randomUUID } from 'node:crypto';
+// Web Crypto: aynı kod Node'da da Cloudflare Workers'ta da çalışır.
+export function randomInt(max) {
+  const limit = Math.floor(2 ** 32 / max) * max;
+  const buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf); while (buf[0] >= limit);
+  return buf[0] % max;
+}
 
 export const COLOR_COUNT = 12;
 export const MAX_PLAYERS = 12;
@@ -45,7 +51,7 @@ export const completedRows = (card, drawn) =>
 
 /** Bir tombala odası. Yayın ve zamanlayıcı dışarıdan verilir, böylece testte gerçek zaman gerekmez. */
 export class Room {
-  constructor(code, { broadcast, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now } = {}) {
+  constructor(code, { broadcast, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t), now = () => Date.now() } = {}) {
     Object.assign(this, { code, broadcast, setTimer, clearTimer, now });
     this.players = [];
     this.hostId = null;
@@ -101,7 +107,7 @@ export class Room {
     let unique = name;
     for (let i = 2; taken.has(unique); i++) unique = `${name} ${i}`;
     const p = {
-      id: randomUUID().slice(0, 8), token: randomUUID(), name: unique, avatar,
+      id: crypto.randomUUID().slice(0, 8), token: crypto.randomUUID(), name: unique, avatar,
       color: free[0], card: makeCard(), ready: false, connected: true,
       spectator: this.phase !== 'lobby', score: 0,
     };
