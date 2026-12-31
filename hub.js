@@ -98,7 +98,6 @@ const handlers = {
   claim: (r, id) => r.claim(id),
   again: (r) => { if (r.phase === 'finished') r.again(); return true; },
   react: (r, id, m) => { if (REACTIONS.includes(m.emoji)) r.broadcast({ t: 'react', from: id, emoji: m.emoji }); },
-  snowball: (r, id, m) => { if (m.to !== id && r.player(m.to)) r.broadcast({ t: 'snowball', from: id, to: m.to }); },
 };
 
 export function connect(ws) {

@@ -2,7 +2,7 @@ import { COLORS, AVATARS, REACTIONS } from './palette.js';
 import { Net } from './net.js';
 import { fortunesFor, penaltyFor, pickOne } from './sayings.js';
 import { mountStage } from './stage.js';
-import { startSnow, confetti, fireworks, throwSnowball, floatEmoji, mountScene } from './fx.js';
+import { startSnow, confetti, fireworks, floatEmoji, mountScene } from './fx.js';
 import { sound } from './sound.js';
 
 const COMMON = 'MASA'; // herkesin oturduğu ortak masa
@@ -38,7 +38,6 @@ let countdownFor = null;
 let finishedFor = null;
 const claimBtn = $('btn-claim');
 const landing = new Set();  // havada uçan taşlar: "oyuncu:sayı"
-let hintDone = store.get('hint') === '1';
 const cards = new Map();   // id -> kağıt DOM'u
 
 const stage = mountStage($('stage'));
@@ -81,7 +80,6 @@ const net = new Net({
         if (c) floatEmoji(c.el, m.emoji);
         break;
       }
-      case 'snowball': onSnowball(m); break;
       case 'kicked':
         goHome('Masa sahibi seni masadan kaldırdı.');
         break;
@@ -510,19 +508,15 @@ function getCard(p) {
     const q = S.players.find((x) => x.id === p.id);
     if (q && confirm(`${q.name} masadan kalksın mı?`)) net.send({ t: 'kick', id: p.id });
   };
-  const throwBtn = el('button', 'throw', '❄');
-  throwBtn.type = 'button'; throwBtn.title = 'Kartopu at';
-  throwBtn.onclick = (e) => { e.stopPropagation(); snow(p.id); };
-  head.append(av, name, host, throwBtn, kick);
+  head.append(av, name, host, kick);
   if (p.id === me) head.append(claimBtn);
   const grid = el('div', 'card-grid');
   const foot = el('div', 'card-foot');
   const status = el('span', 'card-status'), tags = el('span', 'tags');
   foot.append(status, tags);
   root.append(head, grid, foot);
-  root.addEventListener('click', () => snow(p.id));
   grid.addEventListener('click', (e) => { if (p.id === me) tryPlace(e.target.closest('.cell')); });
-  c = { el: root, av, name, host, status, kick, throwBtn, grid, tags, cells: null, rows: null, key: null, tagKey: '' };
+  c = { el: root, av, name, host, status, kick, grid, tags, cells: null, rows: null, key: null, tagKey: '' };
   cards.set(p.id, c);
   return c;
 }
@@ -543,8 +537,6 @@ function updateCard(p, popN) {
   c.host.hidden = p.id !== S.hostId;
   c.kick.hidden = mine || S.hostId !== me || S.phase !== 'lobby';
   c.kick.setAttribute('aria-label', `${p.name} adlı oyuncuyu masadan kaldır`);
-  c.throwBtn.hidden = mine || !c.kick.hidden;
-  c.throwBtn.setAttribute('aria-label', `${p.name} adlı oyuncuya kartopu at`);
 
   const hasCard = Array.isArray(p.card) && p.card.length === 3;
   const key = watching || !hasCard ? 'yok' : JSON.stringify(p.card);
@@ -655,8 +647,6 @@ function render(popN = null) {
   if (lobby) renderLobby(my, isHost);
   else { renderPlay(my, isHost); paintTurn(my); }
   if (lobby || S.phase === 'finished') claimBtn.hidden = true;
-  $('hint').hidden = hintDone || lobby || !others.length;
-  if (!hintDone) $('hint').textContent = 'İpucu: Arkadaşının kağıdına dokun, kartopu at!';
 }
 
 function renderLobby(my, isHost) {
@@ -718,25 +708,6 @@ function renderPlay(my, isHost) {
   [...$('board-grid').children].forEach((b, i) => {
     b.className = (shownSet.has(i + 1) ? 'on' : '') + (mineNums.has(i + 1) ? ' mine-n' : '') + (last[0] === i + 1 ? ' now' : '');
   });
-}
-
-/* ---------- kartopu ---------- */
-let lastSnow = 0;
-function snow(id) {
-  if (id === me || !S || performance.now() - lastSnow < 600) return;
-  lastSnow = performance.now();
-  net.send({ t: 'snowball', to: id });
-  if (!hintDone) { hintDone = true; store.set('hint', '1'); $('hint').hidden = true; }
-}
-async function onSnowball(m) {
-  const a = cards.get(m.from), b = cards.get(m.to);
-  if (!a || !b) return;
-  await throwSnowball(a.av, b.el);
-  b.el.classList.remove('hit'); void b.el.offsetWidth; b.el.classList.add('hit');
-  if (m.to === me) {
-    const p = S?.players.find((x) => x.id === m.from);
-    if (p) toast(`${p.name} sana kartopu attı!`, { id: 'snow' });
-  }
 }
 
 /* ---------- düğmeler ---------- */
