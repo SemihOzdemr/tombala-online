@@ -33,9 +33,10 @@ export class Masa extends DurableObject {
 export default {
   fetch(request, env) {
     const { pathname } = new URL(request.url);
-    if (pathname === '/healthz') return new Response('ok');
+    if (pathname === '/healthz') return new Response(`ok ${env.VERSION?.id ?? ''}`);
     if (pathname !== '/ws') return env.ASSETS.fetch(request);
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket gerekli', { status: 426 });
-    return env.MASA.get(env.MASA.idFromName('masa'), { locationHint: 'eeur' }).fetch(request);
+    // Her yayın kendi masasını açar: bağlı oyuncular yüzünden eski kodla yaşayan nesneye düşülmesin.
+    return env.MASA.get(env.MASA.idFromName(`masa-${env.VERSION?.id || 'yerel'}`), { locationHint: 'eeur' }).fetch(request);
   },
 };
