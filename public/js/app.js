@@ -36,6 +36,7 @@ let roundKey = null;
 let fresh = true;          // (yeniden) bağlandıktan sonraki ilk durum
 let countdownFor = null;
 let finishedFor = null;
+const claimBtn = $('btn-claim');
 const landing = new Set();  // havada uçan taşlar: "oyuncu:sayı"
 let hintDone = store.get('hint') === '1';
 const cards = new Map();   // id -> kağıt DOM'u
@@ -362,8 +363,12 @@ function paintTurn(my) {
   $('btn-pull').hidden = !mine;
   $('stage').classList.toggle('can-pull', mine);
   const next = PRIZES.find(([k]) => !(S.prizes?.[k] || []).length);
-  $('btn-claim').hidden = !playing || !next;
-  if (next) $('btn-claim').textContent = next[1].replace(/!?$/, '!');
+  claimBtn.hidden = !playing || !next;
+  if (next) {
+    claimBtn.textContent = next[0] === 'tombala' ? 'Tombala!' : 'Çinko!';
+    const full = playing ? my.card.filter((r) => r.every((n) => !n || my.marks.includes(n))).length : 0;
+    claimBtn.classList.toggle('now', full > PRIZES.indexOf(next));
+  }
   const k = `${t?.step}:${t?.by}:${S.drawn.length}`;
   if (mine && k !== clockKey) sound.play('ready');
   clockKey = k;
@@ -509,6 +514,7 @@ function getCard(p) {
   throwBtn.type = 'button'; throwBtn.title = 'Kartopu at';
   throwBtn.onclick = (e) => { e.stopPropagation(); snow(p.id); };
   head.append(av, name, host, throwBtn, kick);
+  if (p.id === me) head.append(claimBtn);
   const grid = el('div', 'card-grid');
   const foot = el('div', 'card-foot');
   const status = el('span', 'card-status'), tags = el('span', 'tags');
@@ -648,7 +654,7 @@ function render(popN = null) {
 
   if (lobby) renderLobby(my, isHost);
   else { renderPlay(my, isHost); paintTurn(my); }
-  if (lobby || S.phase === 'finished') $('btn-claim').hidden = true;
+  if (lobby || S.phase === 'finished') claimBtn.hidden = true;
   $('hint').hidden = hintDone || lobby || !others.length;
   if (!hintDone) $('hint').textContent = 'İpucu: Arkadaşının kağıdına dokun, kartopu at!';
 }
@@ -756,7 +762,7 @@ $('btn-reroll').onclick = () => { sound.play('click'); net.send({ t: 'reroll' })
 $('btn-start').onclick = () => { sound.play('click'); net.send({ t: 'start' }); };
 $('btn-pull').onclick = (e) => { e.stopPropagation(); pull(); };
 $('stage').onclick = pull;
-$('btn-claim').onclick = () => net.send({ t: 'claim' });
+claimBtn.onclick = () => net.send({ t: 'claim' });
 $('btn-again').onclick = () => { sound.play('click'); net.send({ t: 'again' }); };
 $('btn-pause').onclick = () => { sound.play('click'); net.send({ t: 'pause', paused: !S.paused }); };
 $('btn-speed').onclick = () => {

@@ -100,3 +100,14 @@ test('duraklatma, geç katılan ve ayrılan', () => {
   room.setConnected(a.id, false); room.fixHost();
   assert.notEqual(room.hostId, a.id);
 });
+
+test('çıkan sayı aynı elde bir daha çıkmaz', () => {
+  for (let k = 0; k < 300; k++) {
+    const { room, tick } = makeRoom();
+    ['A', 'B', 'C'].forEach((name) => room.addPlayer({ name, avatar: '🎅' }));
+    room.start(); tick();
+    while (room.turn.step !== 'end') { if (k % 2) room.pull(room.turn.by); tick(); }
+    assert.equal(room.drawn.length, 90);
+    assert.equal(new Set(room.drawn).size, 90);
+  }
+});

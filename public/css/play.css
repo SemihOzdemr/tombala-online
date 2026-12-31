@@ -18,7 +18,9 @@
 .is-mine .cell.num:not(.marked):active{transform:scale(.94)}
 .cell.nope{animation:nope .4s}
 @keyframes nope{0%,100%{transform:none}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}35%{background-color:#ff9aa6}}
+.btn-claim{flex:none;margin-left:auto;min-height:36px;padding:1px 14px;border-radius:12px;font-size:19px}
 .btn-claim[hidden]{display:none}
+.btn-claim.now{animation:pullme .35s infinite alternate;box-shadow:0 3px 0 #b87e12,0 0 0 3px #fff,0 0 20px 6px #ffd35e}
 @media (max-width:999px){
   .stage{height:172px}
   .turn{min-height:54px;margin:2px 0 4px}
@@ -31,4 +33,4 @@
   .last5{min-height:36px}.last5 .ball{width:27px;height:27px;font-size:13px}.last5 .ball.newest{width:34px;height:34px;font-size:17px}
   .strip-tools .chip-btn{min-height:34px}
 }
-@media (min-width:1000px){.turn-text{font-size:23px}.turn-pull{font-size:24px;padding:4px 32px}.turn-bar{height:11px}}
+@media (min-width:1000px){.btn-claim{font-size:24px;padding:1px 26px;min-height:40px}.turn-text{font-size:23px}.turn-pull{font-size:24px;padding:4px 32px}.turn-bar{height:11px}}
