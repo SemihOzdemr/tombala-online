@@ -302,7 +302,7 @@ function reveal(wins) {
       const box = el('div', 'banner-box' + (big ? ' big' : ''));
       const who = el('div', 'banner-who');
       for (const p of ps) who.append(personChip(p));
-      box.append(el('div', 'banner-title', big ? 'Tombala!' : label), who);
+      box.append(el('div', 'banner-title', big ? 'Tombala!' : label + '!'), who);
       b.replaceChildren(box);
       b.hidden = false;
       await sleep(2400);
@@ -569,7 +569,8 @@ function renderLobby(my, isHost) {
     const w = waiting.map((p) => p.name);
     const who = waiting.length === 1 && waiting[0].id === me ? 'bir tek sen kaldın!'
       : w.length <= 3 ? `${w.join(', ')} bekleniyor` : `${w.slice(0, 2).join(', ')} ve ${w.length - 2} kişi daha bekleniyor`;
-    msg = `${on.length} kişiden ${on.length - waiting.length} tanesi hazır, ${who}`;
+    const ok = on.length - waiting.length;
+    msg = ok ? `${on.length} kişiden ${ok} tanesi hazır, ${who}` : `${on.length} kişi masada. Hazır olan düğmeye bassın!`;
   }
   if ($('lobby-status').textContent !== msg) $('lobby-status').textContent = msg;
 

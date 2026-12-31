@@ -1,0 +1,80 @@
+/* Gerçek tombala kartonu: dokulu kalın karton, baskılı renkli çerçeve, Clarendon rakamlar, ahşap taşlar. */
+@font-face{font-family:"Besley";font-weight:400 900;font-display:swap;src:url(/fonts/besley-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2013,U+2022,U+2116}
+:root{
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .2 0 0 0 0 .12 .9 0 0 0 -.41'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23p)'/%3E%3C/svg%3E");
+  --fibre:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .02' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .27 0 0 0 0 .1 .75 0 0 0 -.26'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23f)'/%3E%3C/svg%3E");
+  --woodgrain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='w' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.014 .22' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .24 0 0 0 0 .06 1.3 0 0 0 -.6'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23w)'/%3E%3C/svg%3E");
+  --flake:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500M4.300 11l3.300-1-.8-3.400M19.700 13l-3.300 1 .8 3.400M4.300 13l3.300 1-.8 3.400M19.700 11l-3.300-1 .8-3.400'/%3E%3C/svg%3E");
+  --card-paper:#f6ead0;
+}
+.card,.card.is-mine{
+  border:5px solid transparent;border-radius:7px;padding:5px 6px 5px;
+  background:
+    var(--grain) border-box,var(--fibre) border-box,
+    repeating-linear-gradient(45deg,rgba(255,255,255,.13) 0 1px,transparent 1px 5px) padding-box,
+    repeating-linear-gradient(-45deg,rgba(255,255,255,.13) 0 1px,transparent 1px 5px) padding-box,
+    linear-gradient(var(--c),var(--c)) padding-box,
+    linear-gradient(var(--card-paper),var(--card-paper)) border-box;
+  box-shadow:
+    inset 0 0 0 1.5px var(--cd),inset 0 0 14px rgba(40,10,20,.18),
+    0 1px 0 #e2d0a6,0 2px 0 #d3be8f,0 3px 0 #c2aa78,0 4px 0 #a98f5f,
+    0 7px 9px rgba(8,5,30,.42),0 18px 28px -6px rgba(8,5,30,.5);
+}
+.card-head,.is-mine .card-head{
+  top:0;margin:0 0 6px;border-radius:3px;
+  background:var(--grain),linear-gradient(var(--cd),var(--cd));
+  box-shadow:inset 0 0 0 1.5px var(--cd),inset 0 0 0 2.5px rgba(255,240,205,.6);
+}
+.card-head::before,.card-head::after{display:none}
+.card-name{text-shadow:0 1px 1px rgba(0,0,0,.35)}
+/* Avatar: kartona yapıştırılmış çıkartma */
+.card-av{border-color:#fff;background:var(--cl);box-shadow:0 1px 1px rgba(20,5,20,.4),0 3px 5px rgba(20,5,20,.3);rotate:-5deg}
+
+.card-grid,.is-mine .card-grid{border-radius:2px;background:#33232b;padding:1.5px;box-shadow:0 0 0 2.5px var(--card-paper),0 0 0 4px var(--cd)}
+.card-foot{padding-inline:1px}
+.row,.is-mine .row{gap:1px}
+.row+.row,.is-mine .row+.row{margin-top:1px}
+
+.cell{font-family:"Besley","Baloo 2",serif;font-weight:800;letter-spacing:-.045em;font-variant-numeric:lining-nums}
+.cell.num{
+  color:#261a20;color:color-mix(in srgb,var(--cd) 38%,#170e13);
+  background:var(--grain),var(--fibre),linear-gradient(170deg,#fcf5e3,#f5e9cd);
+}
+.cell.num>.n{opacity:.94}
+.cell.empty{
+  background:var(--grain),var(--flake) center/min(58%,30px) no-repeat,radial-gradient(circle,rgba(255,255,255,.2) 0 .8px,transparent 1.2px) 0 0/4px 4px,var(--c);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);
+}
+.row:nth-child(2) .cell{background-position:-70px -50px,-110px -80px,0 0}
+.row:nth-child(3) .cell{background-position:-140px -110px,-30px -190px,0 0}
+.row:nth-child(2) .cell.empty,.row:nth-child(3) .cell.empty{background-position:-60px -90px,center,0 0,0 0}
+.cell.marked,.row:nth-child(n) .cell.marked{background:var(--grain),radial-gradient(circle at 50% 58%,rgba(50,25,20,.42) 40%,transparent 74%),var(--cl)}
+
+/* Torna edilmiş ahşap tombala taşı, rakam yakılarak işlenmiş */
+.chip{
+  color:#35110a;font-size:.9em;font-weight:900;
+  background:var(--woodgrain) center/cover,radial-gradient(circle at 36% 28%,#fff0cf,#f3d6a2 58%,#d3a062 100%);
+  box-shadow:
+    inset 0 0 0 max(1px,.35cqw) #a9713a,inset 0 0 0 max(2px,.75cqw) var(--c),
+    inset 0 max(1px,.4cqw) max(2px,.8cqw) rgba(255,250,230,.8),
+    0 max(1px,.3cqw) 0 #96602c,0 max(2px,.65cqw) max(2px,.6cqw) rgba(30,10,10,.55);
+  text-shadow:0 1px 0 rgba(255,240,205,.85);
+}
+.row .cell:nth-child(3n+1) .chip{rotate:-7deg}.row .cell:nth-child(3n+2) .chip{rotate:5deg}.row .cell:nth-child(4n) .chip{rotate:-3deg}
+.row.done .cell,.row:nth-child(n).done .cell{background:var(--grain),linear-gradient(115deg,#f2c13f,#ffe79a 45%,#e9b02f)}
+.row.done .chip{
+  box-shadow:
+    inset 0 0 0 max(1px,.35cqw) #a9713a,inset 0 0 0 max(2px,.75cqw) #d98a00,
+    inset 0 max(1px,.4cqw) max(2px,.8cqw) rgba(255,250,230,.8),
+    0 max(1px,.3cqw) 0 #96602c,0 max(2px,.65cqw) max(2px,.6cqw) rgba(30,10,10,.55);
+}
+@keyframes want{to{background-color:#ffd35e;transform:scale(1.1);box-shadow:0 0 0 2px #e79a00,0 0 12px #ffd35e}}
+@keyframes glow{to{box-shadow:inset 0 0 0 1.5px var(--cd),0 4px 0 #a98f5f,0 0 0 4px #ffe08a,0 0 26px 6px rgba(255,211,94,.75)}}
+.full{box-shadow:inset 0 0 0 1.5px var(--cd),0 4px 0 #a98f5f,0 0 0 4px var(--gold),0 0 30px 8px rgba(255,211,94,.7)}
+.watch-note{background:var(--grain),var(--card-paper)}
+.fx-ball b{font-family:"Besley","Baloo 2",serif}
+@media (min-width:1000px){
+  .card{border-width:7px;border-radius:9px;padding:7px 8px 6px}
+  .card.is-mine{border-width:9px;border-radius:11px;padding:9px 11px 8px}
+  .card-head,.is-mine .card-head{margin-bottom:9px}
+}
