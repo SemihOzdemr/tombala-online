@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tombala: Yılbaşı gecesi oyunu</title>
+<meta name="description" content="Arkadaşlarınla online yılbaşı tombalası. Kağıdını al, hazır ol, torbadan çıkan taşları birlikte bekleyin!">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="Yılbaşı tombalası başlıyor, kağıdın hazır!">
+<meta property="og:description" content="Linke dokun, nickini yaz, masaya otur. Torba hazır, seni bekliyoruz!">
+<meta name="theme-color" content="#141b46">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='88'>🎄</text></svg>">
+<link rel="preload" href="/fonts/baloo2-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/fx.css">
+<script type="module" src="/js/app.js"></script>
+</head>
+<body>
+<main id="app">
+
+  <section id="screen-home" class="home">
+    <h1 class="logo"><span class="logo-word">Tombala</span><span class="ornament" aria-hidden="true"><i data-year>2027</i></span></h1>
+    <p id="home-sub" class="home-sub">Torba dolu, çaylar demli. Bir sen eksiksin!</p>
+    <form id="home-form" class="panel home-panel" autocomplete="off">
+      <label class="lbl" for="in-name">Nickin</label>
+      <input id="in-name" class="field field-name" maxlength="14" placeholder="Masadaki adın" autocomplete="nickname" enterkeyhint="go">
+      <div class="lbl" id="av-lbl">Kim olacaksın?</div>
+      <div id="avatars" class="avatars" role="radiogroup" aria-labelledby="av-lbl"></div>
+      <button id="btn-main" class="btn btn-red btn-xl btn-enter" type="submit">Oyuna Gir!</button>
+      <div class="home-links">
+        <button id="btn-alt" class="btn-link" type="button">Özel oda kur</button>
+        <button id="btn-code" class="btn-link" type="button" aria-expanded="false">Kodla katıl</button>
+      </div>
+      <div id="join-row" class="join-row" hidden>
+        <input id="in-code" class="field code-field" maxlength="4" placeholder="4 harfli kod" aria-label="Oda kodu" autocapitalize="characters" spellcheck="false">
+        <button id="btn-join" class="btn btn-green" type="button">Katıl</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="screen-room" class="room" hidden>
+    <header class="bar">
+      <span class="bar-logo">Tombala</span>
+      <button id="bar-code" class="chip-btn" type="button" title="Davet linkini kopyala"></button>
+      <span id="ny-clock" class="ny-clock"></span>
+      <span class="bar-space"></span>
+      <button id="btn-sound" class="icon-btn" type="button" aria-label="Sesi kapat"></button>
+      <button id="btn-leave" class="icon-btn" type="button" aria-label="Masadan kalk" title="Masadan kalk">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>
+      </button>
+    </header>
+
+    <div id="table" class="table">
+      <div id="lobby" class="lobby panel">
+        <div class="lobby-code">
+          <span id="code-lbl" class="lbl">Oda kodu</span>
+          <div id="code-balls" class="code-balls"></div>
+        </div>
+        <div class="lobby-share">
+          <button id="btn-copy" class="btn btn-gold" type="button">Linki kopyala</button>
+          <a id="btn-wa" class="btn btn-green" target="_blank" rel="noopener">WhatsApp'tan çağır</a>
+          <button id="btn-share" class="btn btn-green" type="button" hidden>Arkadaşlarını çağır</button>
+        </div>
+        <p id="lobby-status" class="lobby-status" aria-live="polite"></p>
+        <div id="lobby-host" class="lobby-host">
+          <span class="lbl">Oyun hızı</span>
+          <div class="seg" id="seg-speed" role="group" aria-label="Oyun hızı"></div>
+          <button id="btn-start" class="btn btn-red btn-sm" type="button">Hemen başlat</button>
+        </div>
+      </div>
+
+      <div id="stage-wrap" class="stage-wrap" hidden>
+        <div id="stage" class="stage"></div>
+        <div id="caption" class="caption" aria-live="polite"></div>
+        <div class="strip">
+          <div id="last5" class="last5" aria-label="Son çıkan sayılar"></div>
+          <div class="strip-tools">
+            <button id="btn-board" class="chip-btn" type="button" aria-expanded="false">1–90</button>
+            <button id="btn-speed" class="chip-btn" type="button"></button>
+            <button id="btn-pause" class="chip-btn" type="button"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="mine" class="mine">
+        <div id="my-slot"></div>
+        <div id="my-tools" class="my-tools">
+          <div class="tools-row">
+            <div id="swatches" class="swatches" role="group" aria-label="Kağıt rengi"></div>
+            <button id="btn-reroll" class="btn btn-paper btn-sm" type="button">Kağıdı değiştir</button>
+          </div>
+          <button id="btn-ready" class="btn btn-green btn-xl" type="button">Hazırım!</button>
+        </div>
+        <button id="btn-again" class="btn btn-red btn-xl" type="button" hidden>Bir el daha!</button>
+        <p id="hint" class="hint" hidden></p>
+      </div>
+
+      <div class="sides">
+        <div id="side-l" class="side side-l"></div>
+        <div id="side-r" class="side side-r"></div>
+      </div>
+    </div>
+
+    <div id="reactions" class="reactions" role="group" aria-label="Tepki gönder"></div>
+  </section>
+</main>
+
+<aside id="board" class="board panel" hidden aria-label="Çıkan sayılar">
+  <div class="board-head"><b id="board-title">Çıkan taşlar</b><button id="board-close" class="icon-btn" type="button" aria-label="Kapat">×</button></div>
+  <div id="board-grid" class="board-grid"></div>
+</aside>
+<div id="banner" class="banner" role="status" hidden></div>
+<div id="modal" class="modal" role="dialog" aria-modal="true" aria-label="El bitti" hidden></div>
+<div id="midnight" class="midnight" role="dialog" aria-modal="true" aria-label="Mutlu yıllar" hidden></div>
+<div id="toasts" class="toasts" role="status"></div>
+</body>
+</html>

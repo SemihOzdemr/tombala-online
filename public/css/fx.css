@@ -1,0 +1,78 @@
+/* ---- arka plan sahnesi ---- */
+.fx-scene{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:linear-gradient(180deg,#141b46 0%,#232357 34%,#3b2159 62%,#7a3f78 84%,#c0708a 100%)}
+.fx-stars{position:absolute;inset:0;width:100%;height:100%}
+.fx-moon{position:absolute;width:clamp(110px,14vw,190px);right:clamp(-14px,5vw,90px);top:clamp(34px,6vh,64px)}
+.fx-land{position:absolute;left:0;bottom:0;width:100%;height:max(36vh,32vw);max-height:58vh}
+.fx-lights{position:absolute;left:0;top:0;width:100%;height:80px}
+.fx-lights svg{display:block;overflow:visible}
+@keyframes fx-tw{0%,100%{opacity:.95}50%{opacity:.25}}
+@keyframes fx-win{0%,100%{opacity:1}42%{opacity:.92}50%{opacity:.72}56%{opacity:.96}78%{opacity:.82}}
+@keyframes fx-smoke{0%{transform:translate(0,14px) scale(.7);opacity:0}30%{opacity:.5}100%{transform:translate(10px,-22px) scale(1.15);opacity:0}}
+.fx-tw{animation:fx-tw 2.4s ease-in-out infinite}
+.fx-lights .fx-tw{animation-name:fx-glow}
+@keyframes fx-glow{0%,100%{opacity:.5}50%{opacity:.08}}
+.fx-win{animation:fx-win 4.6s ease-in-out infinite}
+.fx-smoke{fill:#fff;opacity:0;transform-box:fill-box;transform-origin:50% 100%;animation:fx-smoke 5s ease-out infinite}
+
+/* ---- tuvaller ve uçan katman ---- */
+.fx-snow,.fx-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.fx-snow{z-index:1}
+.fx-canvas{z-index:80}
+.fx-layer{position:fixed;inset:0;z-index:60;pointer-events:none;overflow:hidden}
+.fx-layer>*{position:absolute;left:0;top:0;will-change:transform,opacity}
+
+/* ---- tombala taşı ---- */
+.fx-ball{border-radius:50%;display:grid;place-items:center;background:
+  repeating-radial-gradient(ellipse 130% 90% at 22% 112%,rgba(178,116,52,.13) 0 2.5%,transparent 2.5% 6.5%),
+  radial-gradient(circle at 34% 26%,#fffdf3 0,#fdecc6 38%,#efcd92 74%,#cf9d5b 100%);
+  box-shadow:inset 0 -.07em .12em rgba(130,72,24,.45),inset 0 .035em .05em #fff,0 .07em .16em rgba(20,8,30,.45)}
+.fx-ball-face,.fx-ball-ring{position:absolute;border-radius:50%}
+.fx-ball-face{inset:11%;background:radial-gradient(circle at 40% 30%,#fffef8,#fff3d9);box-shadow:0 0 0 .022em #d62f45,inset 0 .02em .06em rgba(130,72,24,.28)}
+.fx-ball-ring{inset:-.075em;border:.1em solid var(--ring,transparent);opacity:0}
+.fx-ball-fly .fx-ball-ring{opacity:1}
+.fx-ball-fly .fx-ball-face{box-shadow:0 0 0 .022em var(--ring),inset 0 .02em .06em rgba(130,72,24,.28)}
+.fx-ball b{position:relative;font:800 .56em/1 "Baloo 2",system-ui,sans-serif;color:#3a2233;letter-spacing:-.03em;transform:translateY(.05em)}
+.fx-ball .fx-under::after{content:"";position:absolute;left:12%;right:12%;bottom:.02em;height:.07em;border-radius:1em;background:#d62f45}
+.fx-rays{border-radius:50%;background:repeating-conic-gradient(rgba(255,222,130,.85) 0 11deg,rgba(255,222,130,0) 11deg 30deg);-webkit-mask:radial-gradient(circle,#000 30%,transparent 70%);mask:radial-gradient(circle,#000 30%,transparent 70%)}
+
+/* ---- kartopu, emoji ---- */
+.fx-snowball{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0 35%,#dfeaff 70%,#b5c8f2 100%);box-shadow:0 5px 10px rgba(20,8,40,.35)}
+.fx-splat{width:92px;height:101px;filter:drop-shadow(0 4px 5px rgba(20,8,40,.3))}
+.fx-splat svg{display:block;width:100%}
+.fx-emoji{font-size:38px;line-height:1;filter:drop-shadow(0 3px 4px rgba(20,8,40,.35))}
+
+/* ---- torba sahnesi ---- */
+.stage-host{min-height:170px}
+.stage-root{position:absolute;inset:0;container-type:size;font-family:"Baloo 2",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+.stage-glow{position:absolute;left:50%;top:0;width:min(100%,520px);height:110%;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(255,206,110,.34),rgba(255,206,110,0))}
+.stage-clip{position:absolute;inset:0;clip-path:inset(-60vh -60vw 1% -60vw)}
+.stage-sack{position:absolute;left:50%;top:32%;height:68%;aspect-ratio:1;margin-left:-34cqh;transform-origin:50% 82%;will-change:transform}
+.stage-breathe{width:100%;height:100%;transform-origin:50% 100%;animation:stage-breathe 3.2s ease-in-out infinite}
+.stage-busy .stage-breathe{animation-play-state:paused}
+@keyframes stage-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.025,.965)}}
+.stage-svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 6px 8px rgba(30,6,24,.35))}
+.stage-lid{transform:scale(.92,.62);transform-origin:100px 36px}
+.stage-mitt{transform-box:fill-box}
+.stage-mitt-l{transform-origin:100% 20%}.stage-mitt-r{transform-origin:0 20%}
+.stage-mitt{transition:transform .25s cubic-bezier(.3,1.8,.5,1)}
+[data-face=wow] .stage-mitt-l,[data-face=happy] .stage-mitt-l{transform:rotate(65deg)}
+[data-face=wow] .stage-mitt-r,[data-face=happy] .stage-mitt-r{transform:rotate(-65deg)}
+.stage-f{opacity:0}
+[data-face=idle] .stage-f-idle,[data-face=squeeze] .stage-f-squeeze,[data-face=wow] .stage-f-wow,[data-face=happy] .stage-f-happy,[data-face=sad] .stage-f-sad{opacity:1}
+.stage-blink{transform-origin:100px 116px;animation:stage-blink 4.3s infinite}
+@keyframes stage-blink{0%,91%,97%,100%{transform:scaleY(1)}94%{transform:scaleY(.08)}}
+.stage-drift{position:absolute;left:50%;bottom:0;width:min(100%,680px);height:27%;transform:translateX(-50%);filter:drop-shadow(0 6px 8px rgba(20,8,40,.25))}
+.stage-gifts,.stage-canes{position:absolute;bottom:14%;height:27%}
+.stage-gifts{left:calc(50% - min(44cqw,270px))}
+.stage-canes{right:calc(50% - min(44cqw,265px))}
+.stage-count{position:absolute;left:50%;bottom:2.5%;transform:translateX(-50%);padding:.12em .85em .02em;border-radius:99px;background:#3b2159;color:#fff8ea;font-weight:700;font-size:clamp(13px,6.2cqh,17px);line-height:1.5;white-space:nowrap;box-shadow:0 3px 0 #23123a}
+.stage-count[hidden]{display:none}
+.stage-say{position:absolute;left:50%;top:3%;max-width:min(88%,420px);width:max-content;padding:.35em 1em .25em;border-radius:18px;background:#fff8ea;color:#3a2233;font-weight:700;font-size:clamp(14px,7cqh,19px);line-height:1.25;text-align:center;box-shadow:0 5px 0 rgba(40,14,40,.28);transform:translateX(-50%) scale(.7);opacity:0;transition:transform .28s cubic-bezier(.3,1.6,.5,1),opacity .2s}
+.stage-say::after{content:"";position:absolute;left:50%;bottom:-9px;margin-left:-10px;border:10px solid transparent;border-bottom:0;border-top-color:#fff8ea}
+.stage-say-on{transform:translateX(-50%);opacity:1}
+.stage-busy .stage-say{opacity:0;transform:translateX(-50%) scale(.7)}
+.stage-big{position:absolute;left:-10%;right:-10%;top:0;height:74%;display:grid;place-items:center;font:800 min(38cqh,18cqw)/1 "Baloo 2",system-ui,sans-serif;color:#ffe08a;white-space:nowrap;pointer-events:none;
+  text-shadow:.03em .03em 0 #a31c36,-.03em .03em 0 #a31c36,.03em -.03em 0 #a31c36,-.03em -.03em 0 #a31c36,.045em 0 0 #a31c36,-.045em 0 0 #a31c36,0 .045em 0 #a31c36,0 -.045em 0 #a31c36,0 .1em 0 #6f0f25,0 .16em .12em rgba(20,4,24,.5)}
+.stage-big-num{font:400 min(72cqh,46cqw)/1 "Lobster","Baloo 2",cursive}
+.stage-big:empty{display:none}
+@media (prefers-reduced-motion:reduce){.fx-smoke,.stage-breathe{animation:none}.fx-tw,.fx-win{animation-duration:7s}}
