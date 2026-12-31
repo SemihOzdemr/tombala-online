@@ -34,3 +34,19 @@
   .strip-tools .chip-btn{min-height:34px}
 }
 @media (min-width:1000px){.btn-claim{font-size:24px;padding:1px 26px;min-height:40px}.turn-text{font-size:23px}.turn-pull{font-size:24px;padding:4px 32px}.turn-bar{height:11px}}
+
+/* Kaçan taşlar: kağıdın altında geri sayımla bekler */
+@property --p{syntax:"<number>";inherits:false;initial-value:1}
+.is-mine .card-foot{flex-wrap:wrap;justify-content:flex-start;gap:5px 8px}
+.is-mine .card-foot .tags{margin-left:auto}
+.late-tray{display:flex;flex-wrap:wrap;gap:6px}
+.late-tray:empty{display:none}
+.late{position:relative;width:40px;height:40px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;
+  font:900 18px/1 "Besley","Baloo 2",serif;letter-spacing:-.04em;color:#35110a;
+  background:radial-gradient(circle at 36% 28%,#fff0cf,#f3d6a2 58%,#d3a062) content-box,conic-gradient(#fff calc(var(--p)*1turn),rgba(30,8,16,.6) 0);
+  padding:4px;box-shadow:0 2px 0 rgba(60,20,10,.55),0 4px 8px rgba(10,5,30,.4);animation:lateIn .45s cubic-bezier(.3,1.9,.5,1)}
+.late:active{transform:scale(.92)}
+@keyframes lateIn{from{transform:scale(0) rotate(-90deg)}}
+.cell.num.lost{filter:saturate(.35) brightness(.86)}
+.cell.num.lost>.n{opacity:.4;text-decoration:line-through;text-decoration-thickness:.1em}
+@media (min-width:1000px){.late{width:42px;height:42px}.is-mine .card-foot{padding-top:6px}}

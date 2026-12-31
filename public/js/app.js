@@ -178,6 +178,8 @@ function resetRound() {
 }
 
 function onState(s) {
+  const at = performance.now();
+  for (const p of s.players) for (const m of p.missed) m.until = at + m.leftMs;
   const first = fresh;
   fresh = false;
   const prev = S;
@@ -211,6 +213,9 @@ function onState(s) {
   }
   $('screen-home').hidden = true; $('screen-room').hidden = false;
   document.body.classList.add('in-room');
+  const mineNow = s.players.find((p) => p.id === me), before = prev?.players.find((p) => p.id === me);
+  const slipped = !first && s.phase === 'playing' && s.turn?.step !== 'end' && mineNow?.missed.find((m) => !before?.missed?.some((x) => x.n === m.n));
+  if (slipped) { sound.play('miss'); toast(`${slipped.n} kaçtı! Süresi dolmadan kağıdının altından al.`, { id: 'late' }); }
   render();
   if (s.phase === 'countdown' && countdownFor !== key) {
     countdownFor = key;
@@ -277,6 +282,7 @@ function tryPlace(cell) {
   let n = 0;
   c.cells.forEach((row, r) => row.forEach((x, i) => { if (x === cell) n = my.card[r][i]; }));
   if (my.marks.includes(n) || performance.now() < lockedUntil) return;
+  if (n && my.lost.includes(n)) { toast(`${n} için süre doldu.`, { id: 'late' }); return; }
   if (!n || !shownSet.has(n)) {
     if (!shown.length || current) return;      // daha taş görünmedi, ceza yok
     lockedUntil = performance.now() + 1200;    // rastgele basmaya karşı kısa bekleme
@@ -291,15 +297,18 @@ async function onMark(m) {
   const p = S?.players.find((x) => x.id === m.id);
   if (!p || p.marks.includes(m.n)) return;
   p.marks.push(m.n);
+  p.missed = p.missed.filter((x) => x.n !== m.n);
+  const from = m.id === me ? lateChip(m.n) : null;
   if (S.turn && m.turn) { S.turn = m.turn; }
   addShown(m.n);
   const ep = epoch, key = `${m.id}:${m.n}`;
   landing.add(key);
-  render();
   const c = cards.get(m.id);
   let cell = null;
   p.card.forEach((row, r) => row.forEach((n, i) => { if (n === m.n) cell = c?.cells?.[r]?.[i]; }));
-  await stage.flyTo(cell, COLORS[p.color], m.n);
+  const flight = stage.flyTo(cell, COLORS[p.color], m.n, from);
+  render();
+  await flight;
   if (ep !== epoch) return;
   landing.delete(key);
   if (m.first && c) floatEmoji(c.el, '⚡');
@@ -321,11 +330,42 @@ function onWin(m) {
 function onOops(m) {
   const p = S?.players.find((x) => x.id === m.id), c = cards.get(m.id);
   if (!p || !c) return;
+  if (m.why === 'late') { if (m.id === me) toast('O taşın süresi doldu.', { id: 'late' }); return; }
   sound.play('miss');
   floatEmoji(c.el, '🙈');
   c.el.classList.remove('hit'); void c.el.offsetWidth; c.el.classList.add('hit');
   const who = m.id === me ? null : p.name;
   toast(m.why === 'claim' ? (who ? `${who} boşuna bağırdı!` : 'Daha olmadı, satırın dolunca bas!') : (who ? `${who} yanlış yere koydu!` : 'O sayı çıkmadı!'), { id: 'oops' });
+}
+
+/* ---------- kaçan taşlar ---------- */
+const tray = el('span', 'late-tray');
+const lateChip = (n) => tray.querySelector(`[data-n="${n}"]`);
+let lateTimer = 0;
+function paintLate(my) {
+  const now = performance.now();
+  const list = S.phase === 'playing' && my && !my.spectator ? my.missed : [];
+  if (!S.paused) for (const m of list.filter((x) => x.until <= now)) { my.lost.push(m.n); my.missed = my.missed.filter((x) => x !== m); }
+  const live = S.phase === 'playing' && my && !my.spectator ? my.missed : [];
+  for (const b of [...tray.children]) if (!live.some((m) => String(m.n) === b.dataset.n)) b.remove();
+  for (const m of live) {
+    let b = lateChip(m.n);
+    if (!b) {
+      b = el('button', 'late', m.n);
+      b.type = 'button'; b.dataset.n = m.n; b.setAttribute('aria-label', `Kaçan taş ${m.n}, geri al`);
+      b.onclick = (e) => { e.stopPropagation(); net.send({ t: 'place', n: m.n }); };
+      tray.append(b);
+    }
+    const key = `${Math.round(m.until / 400)}:${S.paused}`;
+    if (b.dataset.key === key) continue;
+    b.dataset.key = key;
+    b.run?.cancel();
+    const left = S.paused ? m.leftMs : m.until - now, from = Math.min(1, left / m.total);
+    b.style.setProperty('--p', from);
+    if (!S.paused) b.run = b.animate([{ '--p': from }, { '--p': 0 }], { duration: Math.max(1, left), fill: 'both' });
+  }
+  clearTimeout(lateTimer);
+  if (live.length && !S.paused) lateTimer = setTimeout(() => { if (S) render(); }, Math.max(50, Math.min(...live.map((m) => m.until)) - now + 30));
 }
 
 /* ---------- sıra ve süre ---------- */
@@ -350,7 +390,7 @@ function paintTurn(my) {
   if (S.phase === 'countdown') text = 'Oyun başlıyor!';
   else if (S.paused) text = 'Masa sahibi oyunu durdurdu.';
   else if (!t) text = '';
-  else if (t.step === 'end') text = 'Torba bitti! Kağıdın dolduysa Tombala de!';
+  else if (t.step === 'end') text = 'Torba bitti! Kaçan taşlarını koy, kağıdın dolunca Tombala de!';
   else if (t.step === 'draw') text = mine ? 'Sıra sende!' : `${name} taş çekiyor…`;
   else if (!shownSet.has(t.n)) text = `${name} çekti, geliyor…`;
   else if (!t.holders) text = `${t.n} kimsede yok!`;
@@ -513,7 +553,7 @@ function getCard(p) {
   const grid = el('div', 'card-grid');
   const foot = el('div', 'card-foot');
   const status = el('span', 'card-status'), tags = el('span', 'tags');
-  foot.append(status, tags);
+  foot.append(status, ...(p.id === me ? [tray] : []), tags);
   root.append(head, grid, foot);
   grid.addEventListener('click', (e) => { if (p.id === me) tryPlace(e.target.closest('.cell')); });
   c = { el: root, av, name, host, status, kick, grid, tags, cells: null, rows: null, key: null, tagKey: '' };
@@ -579,22 +619,23 @@ function updateCard(p, popN) {
           cell.classList.add('marked');
         } else if (!on && chip) { chip.remove(); cell.classList.remove('marked'); }
         cell.classList.remove('wanted');
+        cell.classList.toggle('lost', playing && !on && p.lost.includes(n));
         if (!on) { rowLeft++; missing.push(cell); }
       });
       c.rows[ri].classList.toggle('done', playing && rowLeft === 0);
       left += rowLeft;
     });
-    if (playing && left === 1) missing[0].classList.add('wanted');
+    if (playing && left === 1 && !missing[0].classList.contains('lost')) missing[0].classList.add('wanted');
   }
   c.el.classList.toggle('last-one', S.phase === 'playing' && !!c.cells && left === 1);
   c.el.classList.toggle('full', playing && !!c.cells && left === 0);
 
-  const late = mine && S.phase === 'playing' && c.cells && p.card.flat().some((n) => n && shownSet.has(n) && !p.marks.includes(n) && n !== S.turn?.n);
+  const late = mine && S.phase === 'playing' && c.cells && p.missed.length > 0;
   let st, cls;
   if (!p.connected) { st = 'Bağlantı koptu'; cls = 'off'; }
   else if (!playing) { st = p.ready ? 'Hazır!' : 'Hazırlanıyor'; cls = p.ready ? 'ok' : 'wait'; }
   else if (!c.cells) { st = 'İzliyor'; cls = 'wait'; }
-  else if (late) { st = 'Kaçırdığın taş var!'; cls = 'gold hot'; }
+  else if (late) { st = 'Kaçanlar'; cls = 'gold'; }
   else if (left === 0) { st = 'Kağıt doldu!'; cls = 'gold'; }
   else if (left === 1) { st = 'Son 1!'; cls = 'gold hot'; }
   else { st = `${left} taş kaldı`; cls = 'plain'; }
@@ -621,6 +662,7 @@ function render(popN = null) {
   const lobby = S.phase === 'lobby';
   const mineIdx = S.players.findIndex((p) => p.id === me);
   const my = S.players[mineIdx];
+  paintLate(my);
   const isHost = S.hostId === me;
   // benden sonra gelenler sırayla
   const others = mineIdx < 0 ? S.players : [...S.players.slice(mineIdx + 1), ...S.players.slice(0, mineIdx)];

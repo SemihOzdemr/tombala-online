@@ -164,11 +164,12 @@ export function mountStage(container) {
   }
 
   /** Bekleyen taşın bir kopyası oyuncunun koyduğu kutuya uçar. */
-  function flyTo(el, color, n) {
+  function flyTo(el, color, n, fromEl) {
     return new Promise((done) => {
       const q = el?.isConnected ? el.getBoundingClientRect() : null;
       if (!q || !q.width || document.hidden) return done();
-      const p = held ?? spot();
+      const f = fromEl?.isConnected ? fromEl.getBoundingClientRect() : null;
+      const p = f?.width ? { x: f.left + f.width / 2, y: f.top + f.height / 2, size: spot().size } : held?.n === n ? held : spot();
       const e = Math.min(q.width, q.height);
       const pad = Math.max(10, Math.min(e / 2, 24));
       const g = { x: Math.min(innerWidth - pad, Math.max(pad, q.left + q.width / 2)), y: Math.min(innerHeight - pad, Math.max(pad, q.top + q.height / 2)) };
@@ -178,7 +179,7 @@ export function mountStage(container) {
       flyLayer().appendChild(c);
       const from = { x: p.x, y: p.y };
       const dur = calm() ? 260 : 520;
-      try { c.animate(arcFrames(from, g, { lift: 30 + Math.hypot(g.x - from.x, g.y - from.y) * 0.16, s0: 0.8, s1: e / p.size, spin: g.x < from.x ? -360 : 360, hump: 0.25 }), { duration: dur, fill: 'both' }); } catch { /* boş ver */ }
+      try { c.animate(arcFrames(from, g, { lift: 30 + Math.hypot(g.x - from.x, g.y - from.y) * 0.16, s0: f?.width ? f.width / p.size : 0.8, s1: e / p.size, spin: g.x < from.x ? -360 : 360, hump: 0.25 }), { duration: dur, fill: 'both' }); } catch { /* boş ver */ }
       setTimeout(() => {
         c.remove();
         sound.play('land');

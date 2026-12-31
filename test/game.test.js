@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room, makeCard, completedRows } from '../game.js';
 
-function makeRoom() {
+function makeRoom(extra = {}) {
   const sent = [];
   const timers = [];
   const room = new Room('TEST', {
     broadcast: (m) => sent.push(structuredClone(m)),
     setTimer: (fn) => { timers.push(fn); return fn; },
+    ...extra,
     clearTimer: (fn) => { const i = timers.indexOf(fn); if (i >= 0) timers.splice(i, 1); },
   });
   return { room, sent, timers, tick: () => timers.shift()?.() };
@@ -110,4 +111,31 @@ test('çıkan sayı aynı elde bir daha çıkmaz', () => {
     assert.equal(room.drawn.length, 90);
     assert.equal(new Set(room.drawn).size, 90);
   }
+});
+
+test('kaçan taş belirli süre geri alınır, sonra gider', () => {
+  let t = 0;
+  const { room, sent, tick } = makeRoom({ now: () => t });
+  const [a, b] = ['A', 'B'].map((name) => room.addPlayer({ name, avatar: '🎅' }));
+  a.card = [[1, 10, 20, 30, 40, 0, 0, 0, 0], [2, 11, 21, 31, 41, 0, 0, 0, 0], [3, 12, 22, 32, 42, 0, 0, 0, 0]];
+  b.card = structuredClone(a.card);
+  room.start(); room.bag = [5, 3, 2, 1]; tick();
+  const view = (p) => room.state().players.find((x) => x.id === p.id);
+  const step = () => { room.draw(); tick(); };
+  step(); // 1 kaçtı
+  assert.deepEqual(view(a).missed, [{ n: 1, total: 40000, leftMs: 40000 }]);
+  t = 30000; room.place(a.id, 1);
+  assert.deepEqual([a.marks, view(a).missed], [[1], []]);
+  room.setPaused(true); t = 90000;
+  assert.equal(view(b).missed[0].leftMs, 10000, 'molada süre durur');
+  room.setPaused(false); t = 101000; room.place(b.id, 1);
+  assert.equal(sent.at(-1).why, 'late');
+  assert.deepEqual([b.marks, view(b).lost], [[], [1]]);
+  step(); // 2 kaçtı, B kopuyor
+  room.setConnected(b.id, false); t += 500000; room.setConnected(b.id, true);
+  assert.equal(view(b).missed[0].leftMs, 40000, 'dönen oyuncuya süre baştan verilir');
+  step(); step();
+  assert.equal(room.turn.step, 'end');
+  assert.ok(view(b).missed.some((m) => m.n === 1), 'torba bitince son şans');
+  room.place(b.id, 1); assert.deepEqual(b.marks, [1]);
 });

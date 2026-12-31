@@ -8,11 +8,11 @@ export function randomInt(max) {
 
 export const COLOR_COUNT = 12;
 export const MAX_PLAYERS = 12;
-// anim: taşın torbadan çıkışı · place: yerleştirme süresi · turn: sırası gelenin çekme süresi
+// anim: taşın torbadan çıkışı · place: yerleştirme süresi · turn: sırası gelenin çekme süresi · late: kaçan taşı geri alma süresi
 export const SPEEDS = {
-  slow: { anim: 2800, place: 20000, turn: 12000 },
-  normal: { anim: 2400, place: 12000, turn: 8000 },
-  fast: { anim: 1800, place: 7000, turn: 5000 },
+  slow: { anim: 2800, place: 20000, turn: 12000, late: 60000 },
+  normal: { anim: 2400, place: 12000, turn: 8000, late: 40000 },
+  fast: { anim: 1800, place: 7000, turn: 5000, late: 25000 },
 };
 const POINTS = { cinko1: 1, cinko2: 2, tombala: 5 };
 const COUNTDOWN_MS = 5000;
@@ -72,6 +72,7 @@ export class Room {
     this.turn = null;
     this.lastBy = null;
     this.held = null;
+    this.pausedAt = 0;
     this.prizes = { cinko1: [], cinko2: [], tombala: [] };
   }
 
@@ -106,7 +107,11 @@ export class Room {
       round: this.round, drawn: this.drawn, prizes: this.prizes,
       countdownMs: this.phase === 'countdown' ? this.left : 0,
       turn: this.phase === 'playing' ? this.turnView() : null,
-      players: this.players.map(({ token, ...p }) => p),
+      players: this.players.map(({ token, missed, ...p }) => ({
+        ...p,
+        missed: this.sweep(p.id).map((m) => ({ n: m.n, total: m.total, leftMs: m.until == null ? m.total : Math.max(0, m.until - this.clock) })),
+        lost: this.player(p.id).lost,
+      })),
     };
   }
 
@@ -121,7 +126,7 @@ export class Room {
     for (let i = 2; taken.has(unique); i++) unique = `${name} ${i}`;
     const p = {
       id: crypto.randomUUID().slice(0, 8), token: crypto.randomUUID(), name: unique, avatar,
-      color: free[0], card: makeCard(), marks: [], ready: false, connected: true,
+      color: free[0], card: makeCard(), marks: [], missed: [], lost: [], ready: false, connected: true,
       spectator: this.phase !== 'lobby', score: 0,
     };
     this.players.push(p);
@@ -141,6 +146,10 @@ export class Room {
   setConnected(id, connected) {
     const p = this.player(id);
     if (!p) return;
+    if (p.connected !== connected) {
+      // Kopan oyuncunun kaçan taşları bekler, dönünce süresi baştan başlar.
+      for (const m of this.sweep(id)) m.until = connected ? this.clock + m.total : null;
+    }
     p.connected = connected;
     if (!connected && this.phase === 'lobby') p.ready = false;
     if (!connected) this.dropFromTurn(id);
@@ -180,7 +189,7 @@ export class Room {
 
   start() {
     if (this.phase !== 'lobby' || !this.players.length) return;
-    for (const p of this.players) { p.spectator = !p.connected; p.ready = p.connected; p.marks = []; }
+    for (const p of this.players) { p.spectator = !p.connected; p.ready = p.connected; Object.assign(p, { marks: [], missed: [], lost: [] }); }
     this.phase = 'countdown';
     this.bag = shuffle(Array.from({ length: 90 }, (_, i) => i + 1));
     this.schedule(COUNTDOWN_MS, () => { this.phase = 'playing'; this.nextTurn(); });
@@ -188,11 +197,40 @@ export class Room {
 
   get over() { return this.prizes.tombala.length > 0; }
 
+  get clock() { return this.paused ? this.pausedAt : this.now(); }
+
+  /** Süresi dolan kaçan taşları kayba yazar, kalanları döndürür. */
+  sweep(id) {
+    const p = this.player(id);
+    const gone = p.missed.filter((m) => m.until != null && m.until <= this.clock);
+    if (gone.length) {
+      p.missed = p.missed.filter((m) => !gone.includes(m));
+      p.lost.push(...gone.map((m) => m.n));
+    }
+    return p.missed;
+  }
+
+  /** Sırası geçen taşı koymayanlar onu bir süre daha geri alabilir. */
+  collectMissed() {
+    if (this.turn?.step !== 'place') return;
+    const { n } = this.turn;
+    const total = SPEEDS[this.speed].late;
+    for (const p of this.active) {
+      if (!p.card.some((r) => r.includes(n)) || p.marks.includes(n)) continue;
+      p.missed.push({ n, total, until: p.connected ? this.now() + total : null });
+    }
+  }
+
   /** Torba sıradaki oyuncuya geçer; süresi dolarsa taş kendiliğinden çekilir. */
   nextTurn() {
     if (this.phase !== 'playing' || this.over) return;
+    this.collectMissed();
     if (!this.bag.length) {
-      // Torba bitti ama kimse tombala demedi: son bir şans.
+      // Torba bitti ama kimse tombala demedi: kaçan her taş için son bir şans.
+      for (const p of this.active) {
+        p.lost = [];
+        p.missed = p.card.flat().filter((n) => n && !p.marks.includes(n)).map((n) => ({ n, total: 20000, until: this.now() + 20000 }));
+      }
       this.turn = { step: 'end', by: null, n: null, holders: 0, waiting: [], total: 20000 };
       this.schedule(20000, () => this.finish());
       return this.sync();
@@ -227,14 +265,17 @@ export class Room {
     this.broadcast({ t: 'draw', n, index, animMs: anim, turn: this.turnView() });
   }
 
-  /** Oyuncu taşı kendi kağıdına koyar. Kaçırdığı eski taşları da sonradan koyabilir. */
+  /** Oyuncu taşı kendi kağıdına koyar. Kaçırdığı taşı da süresi dolmadan geri alabilir. */
   place(id, n) {
     const p = this.player(id);
     if (this.phase !== 'playing' || this.over || !p || p.spectator || p.marks.includes(n)) return;
     if (!this.drawn.includes(n) || !p.card.some((r) => r.includes(n))) {
       return this.broadcast({ t: 'oops', id, why: 'place' });
     }
+    this.sweep(id);
+    if (p.lost.includes(n)) return this.broadcast({ t: 'oops', id, why: 'late' });
     p.marks.push(n);
+    p.missed = p.missed.filter((m) => m.n !== n);
     const t = this.turn;
     const live = t?.step === 'place' && t.n === n;
     const first = live && t.holders > 1 && t.waiting.length === t.holders;
@@ -289,6 +330,8 @@ export class Room {
 
   setPaused(paused) {
     if (this.phase !== 'playing' || paused === this.paused) return;
+    if (paused) this.pausedAt = this.now();
+    else for (const p of this.players) for (const m of p.missed) if (m.until != null) m.until += this.now() - this.pausedAt;
     this.paused = paused;
     if (paused) { const held = { left: this.left, fn: this.pending }; this.stopTimer(); this.held = held; }
     else { const { left, fn } = this.held; this.held = null; this.schedule(Math.max(left, 1000), fn); }
@@ -300,7 +343,7 @@ export class Room {
     this.resetRound();
     this.round++;
     this.players = this.players.filter((p) => p.connected);
-    for (const p of this.players) Object.assign(p, { card: makeCard(), marks: [], ready: false, spectator: false });
+    for (const p of this.players) Object.assign(p, { card: makeCard(), marks: [], missed: [], lost: [], ready: false, spectator: false });
     this.fixHost();
   }
 }
