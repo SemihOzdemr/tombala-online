@@ -18,6 +18,8 @@ Ortam değişkeni, veritabanı ya da disk gerekmez. Odalar bellekte durur: yenid
 1. Cloudflare paneli → **Workers & Pages → Create → Import a repository** → bu repo ve dal.
 2. Proje adı `tombala`, deploy komutu `npx wrangler deploy`.
 
+Bağlı dala her push otomatik yayınlanır (Production branch: `main`). Yayın süren eli siler.
+
 Adres `wrangler.jsonc` içindeki `routes` satırından gelir (`tombala.5rob.net`); alan adı aynı Cloudflare hesabında olmalı.
 
 ## Yerelde

@@ -32,7 +32,9 @@ export class Masa extends DurableObject {
 
 export default {
   fetch(request, env) {
-    if (new URL(request.url).pathname !== '/ws') return env.ASSETS.fetch(request);
+    const { pathname } = new URL(request.url);
+    if (pathname === '/healthz') return new Response('ok');
+    if (pathname !== '/ws') return env.ASSETS.fetch(request);
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket gerekli', { status: 426 });
     return env.MASA.get(env.MASA.idFromName('masa'), { locationHint: 'eeur' }).fetch(request);
   },
